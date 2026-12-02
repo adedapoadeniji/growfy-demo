@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+{% set a = rec.analysis %}
+{% set p = a.projection %}
+{% block title %}Recommendation · {{ c.name }} · GROWFY{% endblock %}
+{% block head %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>{% endblock %}
+{% block content %}
+<a href="{{ url_for('profile', cid=c.id) }}">← {{ c.name }}</a>
+<div class="row" style="margin: .8rem 0 1.25rem;">
+  <div>
+    <h1>Recommendation for {{ c.name }}</h1>
+    <div class="small">{{ rec.inputs.amount|money }} · {{ rec.inputs.horizon }} years · created {{ rec.created_at }} · market data {{ rec.period }}</div>
+  </div>
+  <div class="spacer">
+    {% if summary %}
+      <a class="btn" href="{{ url_for('summary', cid=c.id) }}">View client summary
+        <span class="tag {{ 'ok' if summary.status == 'Approved' else 'draft' }}" style="margin-left:.3rem;">{{ summary.status }}</span></a>
+    {% elif not rec.breaches %}
+      <form method="post" action="{{ url_for('create_summary', cid=c.id) }}" data-busy="Writing summary…">
+        <button class="btn" type="submit">Create client summary</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if rec.breaches %}
+<div class="card flags">
+  <h2>✗ Breaks a hard rule: cannot go to the client</h2>
+  <ul class="tight">{% for b in rec.breaches %}<li>{{ b }}</li>{% endfor %}</ul>
+  <p class="small" style="margin-bottom:0;">The AI was asked to fix this and still broke the rule. Check the limits and profile, then generate again.</p>
+</div>
+{% endif %}
+
+{% if rec.override %}
+<div class="card flags">
+  <h2>⚠ Created with overridden flags</h2>
+  <ul class="tight">{% for f in rec.flags %}<li>{{ f }}</li>{% endfor %}</ul>
+  <p class="small" style="margin-bottom:0;">Overridden by <strong>{{ rec.override.by }}</strong> on {{ rec.override.at }}: "{{ rec.override.reason }}"</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Summary</h2>
+  <p style="margin:0;">{{ rec.summary }}</p>
+</div>
+
+<div class="cols">
+  <div class="card">
+    <h2>Allocation</h2>
+    <div class="chart"><canvas id="pie"></canvas></div>
+  </div>
+  <div class="card">
+    <h2>Portfolio vs 60/40 benchmark</h2>
+    <p class="small">Backtest over {{ rec.period }}, rebalanced monthly. Benchmark: 60% global equities, 40% UK gilts.</p>
+    <table>
+      <tr><th>Metric</th><th class="num">Portfolio</th><th class="num">60/40</th></tr>
+      <tr><td>Annual return</td><td class="num"><strong>{{ a.portfolio.annual_return|pct }}</strong></td><td class="num">{{ a.benchmark.annual_return|pct }}</td></tr>
+      <tr><td>Volatility</td><td class="num"><strong>{{ a.portfolio.volatility|pct }}</strong></td><td class="num">{{ a.benchmark.volatility|pct }}</td></tr>
+      <tr><td>Worst drop</td><td class="num"><strong>{{ a.portfolio.max_drawdown|pct }}</strong></td><td class="num">{{ a.benchmark.max_drawdown|pct }}</td></tr>
+      <tr><td>Sharpe ratio</td><td class="num"><strong>{{ '%.2f'|format(a.portfolio.sharpe) }}</strong></td><td class="num">{{ '%.2f'|format(a.benchmark.sharpe) }}</td></tr>
+    </table>
+  </div>
+</div>
+
+<div class="card table-wrap">
+  <h2>Where the money goes</h2>
+  <table>
+    <tr><th>Asset class</th><th>Fund used for data</th><th class="num">%</th><th class="num">Amount</th><th>Why</th></tr>
+    {% for item in rec.allocations %}
+    <tr>
+      <td><strong>{{ item.asset }}</strong></td>
+      <td><a href="https://uk.finance.yahoo.com/quote/{{ item.ticker }}" target="_blank" rel="noopener">{{ item.ticker }}</a></td>
+      <td class="num">{{ item.percent }}%</td>
+      <td class="num">{{ item.amount|money }}</td>
+      <td class="small">{{ item.reason }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2>Growth projection over {{ p.years[-1] }} years{% if a.assumptions %} (in today's money){% endif %}</h2>
+  {% if a.assumptions %}
+  <p class="small" style="margin-top: -.4rem;">After {{ a.assumptions.fees|pct }} yearly fees and {{ a.assumptions.inflation|pct }} inflation,
+    so £1 here buys what £1 buys today. Real return used: {{ a.assumptions.real_return|pct }} a year.
+    Expected value before inflation: {{ p.nominal_expected|money }}.</p>
+  {% endif %}
+  <div class="grid" style="margin-bottom: .8rem;">
+    <div><div class="small">Worst case (5%)</div><div class="metric">{{ p.worst[-1]|money }}</div></div>
+    <div><div class="small">Expected</div><div class="metric">{{ p.expected[-1]|money }}</div></div>
+    <div><div class="small">Best case (95%)</div><div class="metric">{{ p.best[-1]|money }}</div></div>
+  </div>
+  <div class="chart"><canvas id="projection"></canvas></div>
+</div>
+
+<div class="cols">
+  <div class="card">
+    <h2>Backtest: {{ rec.inputs.amount|money }} invested 10 years ago</h2>
+    <div class="chart"><canvas id="history"></canvas></div>
+  </div>
+  <div class="card">
+    <h2>Stress tests</h2>
+    <div class="chart" style="height: 200px;"><canvas id="stress"></canvas></div>
+    <table>
+      <tr><th>Period</th><th class="num">Portfolio</th><th class="num">£ impact</th><th class="num">60/40</th></tr>
+      {% for s in a.stress %}
+      <tr><td>{{ s.name }}</td><td class="num">{{ s.portfolio|pct }}</td><td class="num">{{ s.loss|money }}</td><td class="num">{{ s.benchmark|pct }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Mandate and exclusion check</h2>
+  {% for item in rec.compliance %}
+  <div class="row" style="padding: .4rem 0; border-bottom: 1px solid var(--border); flex-wrap: nowrap; align-items: flex-start;">
+    <span class="tag {{ 'ok' if item.followed else 'bad' }}">{{ '✓ Followed' if item.followed else '✗ Broken' }}</span>
+    <div><strong>{{ item.rule }}</strong><div class="small">{{ item.explanation }} <em>({{ item.source }})</em></div></div>
+  </div>
+  {% else %}
+  <p class="small">No mandates or exclusions on file.</p>
+  {% endfor %}
+</div>
+
+<div class="cols">
+  <div class="card">
+    <h2>Timeline</h2>
+    <table>{% for t in rec.timeline %}<tr><td style="white-space:nowrap;"><strong>{{ t.when }}</strong></td><td>{{ t.action }}</td></tr>{% endfor %}</table>
+    <h2 style="margin-top: 1rem;">Tax wrappers</h2>
+    <p style="margin:0;">{{ rec.tax_wrappers }}</p>
+  </div>
+  <div class="card">
+    <h2>Risks</h2>
+    <ul class="tight">{% for r in rec.risks %}<li>{{ r }}</li>{% endfor %}</ul>
+    <h2 style="margin-top: 1rem;">Next steps</h2>
+    <ul class="tight">{% for s in rec.next_steps %}<li>{{ s }}</li>{% endfor %}</ul>
+  </div>
+</div>
+
+<div class="card table-wrap">
+  <h2>Market data used (Yahoo Finance, {{ rec.period }})</h2>
+  <table>
+    <tr><th>Asset class</th><th>Ticker</th><th class="num">Annual return</th><th class="num">Volatility</th><th class="num">Worst drop</th><th class="num">Sharpe</th><th class="num">Last 12m</th></tr>
+    {% for name, m in rec.market.items() %}
+    <tr><td>{{ name }}</td><td><a href="https://uk.finance.yahoo.com/quote/{{ m.ticker }}" target="_blank" rel="noopener">{{ m.ticker }}</a></td>
+      <td class="num">{{ m.annual_return|pct }}</td><td class="num">{{ m.volatility|pct }}</td><td class="num">{{ m.max_drawdown|pct }}</td>
+      <td class="num">{{ '%.2f'|format(m.sharpe) }}</td><td class="num">{{ m.last_12m|pct }}</td></tr>
+    {% endfor %}
+  </table>
+  <h2 style="margin-top: 1.2rem; font-size: 1rem;">Correlations</h2>
+  <p class="small">1 = move together, 0 = unrelated. Low correlations are what make diversification work.</p>
+  <table>
+    <tr><th></th>{% for name in rec.market %}<th class="num">{{ rec.market[name].ticker }}</th>{% endfor %}</tr>
+    {% for name in rec.market %}{% set i = loop.index0 %}
+    <tr><td>{{ name }}</td>
+      {% for v in rec.correlations[i] %}
+      <td class="num" style="background: rgba(14,116,66,{{ (v|abs * 0.5)|round(2) }});">{{ '%.2f'|format(v) }}</td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2>How we got here</h2>
+  <ol class="tight">
+    <li><strong>Inputs:</strong> age {{ rec.inputs.age }}, horizon {{ rec.inputs.horizon }} years, {{ rec.inputs.tax_band }}, liquidity {{ rec.inputs.liquidity }},
+      risk {{ rec.inputs.risk }}, goal "{{ rec.inputs.goal }}", exclusions "{{ rec.inputs.exclusions or 'none' }}", amount {{ rec.inputs.amount|money }},
+      plus the manager's comments and the client's documents.</li>
+    <li><strong>Data checks:</strong> rule checks (age, horizon, amount, risk vs liquidity) and an AI consistency review.
+      {% if rec.flags %}{{ rec.flags|length }} issue(s) found and overridden.{% else %}No issues found.{% endif %}</li>
+    <li><strong>Market data:</strong> monthly prices for one London-listed ETF per asset class from Yahoo Finance ({{ rec.period }}).
+      Cash return ({{ rec.rf|pct }} a year) is used as the risk-free rate.</li>
+    <li><strong>Allocation:</strong> chosen by the AI model from the profile, documents and market data, with mandates as hard rules.
+      Percents are normalised to whole numbers adding up to 100.</li>
+    <li><strong>Calculations (Python, not AI):</strong>
+      <ul class="tight">
+        <li>Amount per asset = total × percent ÷ 100</li>
+        <li>Annual return = (growth over the period)^(12 ÷ months) − 1</li>
+        <li>Volatility = standard deviation of monthly returns × √12</li>
+        <li>Worst drop = largest fall from a previous peak</li>
+        <li>Sharpe ratio = (annual return − cash return) ÷ volatility</li>
+        {% if a.assumptions %}
+        <li>Real return = (1 + annual return) × (1 − {{ a.assumptions.fees|pct }} fees) ÷ (1 + {{ a.assumptions.inflation|pct }} inflation) − 1</li>
+        <li>Projection = amount × e^(μt ± 1.645σ√t), where μ = ln(1 + real return) and σ = volatility. Best/worst are the 95th/5th percentiles.</li>
+        {% else %}
+        <li>Projection = amount × e^(μt ± 1.645σ√t), where μ = ln(1 + annual return) and σ = volatility. Best/worst are the 95th/5th percentiles.</li>
+        {% endif %}
+        <li>Stress tests = portfolio return over each historical period</li>
+      </ul></li>
+    <li><strong>Tests:</strong> compared against a 60/40 benchmark, stress-tested on 3 past market falls, and checked against every mandate and exclusion.
+      Numeric mandate limits and exclusions are checked in Python. If the AI breaks one, it gets one retry, and if it still fails the recommendation is blocked from going to the client.</li>
+  </ol>
+</div>
+
+<div class="card">
+  <h2>Learn more</h2>
+  <ul class="tight">
+    {% for title, url in links %}<li><a href="{{ url }}" target="_blank" rel="noopener">{{ title }}</a></li>{% endfor %}
+    {% for item in rec.allocations %}<li><a href="https://uk.finance.yahoo.com/quote/{{ item.ticker }}" target="_blank" rel="noopener">{{ item.ticker }} on Yahoo Finance</a></li>{% endfor %}
+  </ul>
+</div>
+
+<p class="disclaimer">{{ disclaimer }}</p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const rec = {{ rec|tojson }};
+  const palette = ['#0e7442', '#2563eb', '#f59e0b', '#64748b', '#9333ea', '#dc2626'];
+  const gbp = v => '£' + Math.round(v).toLocaleString('en-GB');
+
+  new Chart(document.getElementById('pie'), {
+    type: 'doughnut',
+    data: { labels: rec.allocations.map(a => `${a.asset} (${a.percent}%)`),
+            datasets: [{ data: rec.allocations.map(a => a.amount), backgroundColor: palette }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: 'right' },
+               tooltip: { callbacks: { label: c => gbp(c.raw) } } } }
+  });
+
+  const p = rec.analysis.projection;
+  new Chart(document.getElementById('projection'), {
+    type: 'line',
+    data: { labels: p.years.map(y => 'Year ' + y), datasets: [
+      { label: 'Best case (95%)', data: p.best, borderColor: '#0e7442', backgroundColor: 'rgba(14,116,66,.1)', fill: '+2', pointRadius: 0 },
+      { label: 'Expected', data: p.expected, borderColor: '#111827', borderWidth: 3, pointRadius: 0 },
+      { label: 'Worst case (5%)', data: p.worst, borderColor: '#dc2626', pointRadius: 0 } ] },
+    options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: gbp } } },
+               plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${gbp(c.raw)}` } } } }
+  });
+
+  const h = rec.analysis.history;
+  new Chart(document.getElementById('history'), {
+    type: 'line',
+    data: { labels: h.dates, datasets: [
+      { label: 'Recommended portfolio', data: h.portfolio, borderColor: '#0e7442', pointRadius: 0 },
+      { label: '60/40 benchmark', data: h.benchmark, borderColor: '#94a3b8', pointRadius: 0 } ] },
+    options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: gbp } } },
+               plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${gbp(c.raw)}` } } } }
+  });
+
+  const s = rec.analysis.stress;
+  new Chart(document.getElementById('stress'), {
+    type: 'bar',
+    data: { labels: s.map(x => x.name.split(' (')[0]), datasets: [
+      { label: 'Portfolio', data: s.map(x => x.portfolio * 100), backgroundColor: '#0e7442' },
+      { label: '60/40', data: s.map(x => x.benchmark * 100), backgroundColor: '#94a3b8' } ] },
+    options: { maintainAspectRatio: false, scales: { y: { ticks: { callback: v => v + '%' } } } }
+  });
+</script>
+{% endblock %}

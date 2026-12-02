@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }} · GROWFY{% endblock %}
+{% block content %}
+<a href="{{ url_for('clients') }}">← My clients</a>
+<div class="row" style="margin: .8rem 0 1.25rem;">
+  <span class="avatar big">{{ c.name.split()|map('first')|join }}</span>
+  <div>
+    <h1>{{ c.name }}</h1>
+    <div class="small">{{ c.bank }} · {{ c.goal or 'No goal set' }}</div>
+  </div>
+  <div class="spacer row">
+    {% if rec %}<a class="btn secondary" href="{{ url_for('recommendation', cid=c.id) }}">View latest recommendation</a>{% endif %}
+    <form method="post" action="{{ url_for('recommend', cid=c.id) }}" data-busy="Checking and analysing…">
+      <button class="btn" type="submit">Generate recommendation</button>
+    </form>
+  </div>
+</div>
+
+{% if flags %}
+<div class="card flags">
+  <h2>⚠ Needs human review</h2>
+  <ul class="tight">{% for f in flags %}<li>{{ f }}</li>{% endfor %}</ul>
+  {% if c.override_reason %}
+    <p class="small" style="margin-bottom: 0;">Overridden by <strong>{{ c.override_by }}</strong> on {{ c.override_at }}: "{{ c.override_reason }}"</p>
+  {% else %}
+    <p class="small">Fix the profile below and generate again, or override with a reason.</p>
+    <form method="post" action="{{ url_for('override', cid=c.id) }}" data-busy="Analysing…">
+      <label for="reason">Override reason</label>
+      <textarea id="reason" name="reason" rows="2" required placeholder="e.g. Confirmed with the client by phone on 20 Oct"></textarea>
+      <button class="btn danger" type="submit" style="margin-top: .6rem;">Override and generate</button>
+    </form>
+  {% endif %}
+</div>
+{% endif %}
+
+<form method="post" action="{{ url_for('edit_client', cid=c.id) }}" class="card">
+  <h2>Profile</h2>
+  {% include "_client_fields.html" %}
+  <button class="btn secondary" type="submit" style="margin-top: 1rem;">Save profile</button>
+</form>
+
+<div class="card">
+  <h2>Mandate limits</h2>
+  <p class="small" style="margin-top: 0;">Hard limits as a % of the whole portfolio. GROWFY checks every recommendation against these in code, not with AI.</p>
+  {% for l in limits %}
+  <div class="row" style="padding: .3rem 0; border-bottom: 1px solid var(--border);">
+    <span class="tag bad">Limit</span><strong>{{ limit_text(l) }}</strong>
+    <form method="post" action="{{ url_for('delete_limit', cid=c.id, limit_id=l.id) }}" class="spacer"
+          onsubmit="return confirm('Remove the limit &quot;{{ limit_text(l) }}&quot;?');">
+      <button class="icon-btn remove" type="submit" title="Remove limit" aria-label="Remove limit">−</button>
+    </form>
+  </div>
+  {% else %}
+  <p class="small">No numeric limits yet.</p>
+  {% endfor %}
+  <form method="post" action="{{ url_for('add_limit', cid=c.id) }}" class="row" style="margin-top: .8rem; flex-wrap: wrap;">
+    <select name="asset_group" style="width: auto;">{% for g in asset_groups %}<option>{{ g }}</option>{% endfor %}</select>
+    <select name="kind" style="width: auto;"><option value="max">at most</option><option value="min">at least</option></select>
+    <input name="percent" type="number" min="0" max="100" step="any" required placeholder="%" style="width: 90px;">
+    <button class="btn secondary" type="submit">Add limit</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Client history</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Date</th><th>Type</th><th>Title</th><th>Status</th><th>Details</th><th>File</th></tr>
+      {% for d in docs %}
+      <tr>
+        <td style="white-space: nowrap;">{{ d.date }}</td>
+        <td><span class="tag {{ 'bad' if d.type == 'Mandate' }}">{{ d.type }}</span></td>
+        <td>{{ d.title }}</td>
+        <td>{{ d.status }}</td>
+        <td class="small">{{ d.details }}</td>
+        <td>{% if d.filename %}<a href="{{ url_for('document_file', cid=c.id, doc_id=d.id) }}">Open</a>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="small">No records yet.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  <p class="small">Mandates are hard rules the recommendation must follow.</p>
+
+  <form method="post" action="{{ url_for('add_document', cid=c.id) }}" enctype="multipart/form-data">
+    <h2 style="font-size: 1rem; margin-top: 1rem;">Add a record</h2>
+    <div class="grid">
+      <div><label>Type</label><select name="type">{% for t in doc_types %}<option>{{ t }}</option>{% endfor %}</select></div>
+      <div><label>Title</label><input name="title" required></div>
+      <div><label>Date</label><input name="date" type="date"></div>
+      <div><label>Status</label><input name="status" placeholder="e.g. Signed, Open, Approved"></div>
+      <div class="full"><label>Details</label><input name="details" placeholder="e.g. Maximum 60% in equities"></div>
+      <div class="full"><label>File (optional)</label><input name="file" type="file"></div>
+    </div>
+    <button class="btn secondary" type="submit" style="margin-top: 1rem;">Add record</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Activity log</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>When</th><th>Who</th><th>Action</th><th>Details</th></tr>
+      {% for a in activity %}
+      <tr>
+        <td style="white-space: nowrap;">{{ a.at }}</td>
+        <td style="white-space: nowrap;">{{ a.manager }}</td>
+        <td><strong>{{ a.action }}</strong></td>
+        <td class="small">{{ a.detail }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="small">No activity recorded yet.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GROWFY summary - {{ c.name }}</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: Georgia, serif; color: #111827; margin: 0; background: #f3f4f6; line-height: 1.55; }
+    .page { max-width: 760px; margin: 1.5rem auto; background: #fff; padding: 2.5rem 3rem; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px solid #0e7442; padding-bottom: .6rem; margin-bottom: 1.2rem; }
+    .logo { font-family: system-ui, sans-serif; font-weight: 800; letter-spacing: .08em; color: #0e7442; font-size: 1.5rem; }
+    .meta { font-family: system-ui, sans-serif; font-size: .85rem; color: #6b7280; text-align: right; }
+    .alloc { display: flex; gap: 1.5rem; align-items: center; margin: 1.2rem 0; }
+    .alloc .chart { width: 200px; height: 200px; flex: none; }
+    table { border-collapse: collapse; width: 100%; font-family: system-ui, sans-serif; font-size: .9rem; }
+    td { padding: .3rem .4rem; border-bottom: 1px solid #e5e7eb; }
+    .num { text-align: right; }
+    .sig { margin-top: 1.5rem; font-family: system-ui, sans-serif; font-size: .9rem; }
+    .sig img { max-width: 260px; display: block; border-bottom: 1px solid #111827; }
+    .small { font-family: system-ui, sans-serif; font-size: .78rem; color: #6b7280; }
+    .verified { color: #0e7442; font-weight: 600; } .not-verified { color: #b91c1c; font-weight: 600; }
+    .toolbar { text-align: center; margin: 1rem; font-family: system-ui, sans-serif; }
+    .toolbar button { background: #0e7442; color: #fff; border: 0; border-radius: 8px; padding: .7rem 1.6rem; font: inherit; font-weight: 600; cursor: pointer; }
+    @media print { body { background: #fff; } .page { box-shadow: none; margin: 0; max-width: none; padding: 0; } .toolbar { display: none; } }
+    @media (max-width: 600px) { .page { padding: 1.5rem 1rem; } .alloc { flex-direction: column; } }
+  </style>
+</head>
+<body>
+<div class="toolbar"><button onclick="window.print()">Save as PDF</button>
+  <div class="small">In the print window, choose "Save as PDF" as the destination.</div></div>
+<div class="page">
+  <header>
+    <div class="logo"><img src="{{ url_for('static', filename='growfy_logo.jpeg') }}" alt=""
+         style="width: 44px; height: 44px; border-radius: 8px; vertical-align: middle; margin-right: .4rem;">GROWFY</div>
+    <div class="meta">Prepared for <strong>{{ c.name }}</strong><br>{{ c.bank }} · {{ s.signed_at }}</div>
+  </header>
+
+  {% for para in s.text.split('\n\n') %}<p>{{ para }}</p>{% endfor %}
+
+  <div class="alloc">
+    <div class="chart"><canvas id="pie"></canvas></div>
+    <table>
+      {% for a in rec.allocations %}
+      <tr><td>{{ a.asset }}</td><td class="num">{{ a.percent }}%</td><td class="num">{{ a.amount|money }}</td></tr>
+      {% endfor %}
+      <tr><td><strong>Total</strong></td><td class="num"><strong>100%</strong></td><td class="num"><strong>{{ rec.inputs.amount|money }}</strong></td></tr>
+    </table>
+  </div>
+
+  <div class="sig">
+    <img src="{{ s.signature }}" alt="Signature of {{ s.signed_by }}">
+    <strong>{{ s.signed_by }}</strong>, Investment Manager · signed {{ s.signed_at }}<br>
+    Verification code: <code>{{ s.code }}</code>
+    {% if verified %}<span class="verified">✓ Text matches the signed version</span>
+    {% else %}<span class="not-verified">✗ Text has changed since signing</span>{% endif %}
+  </div>
+
+  <p class="small" style="margin-top: 1.5rem;">Want to know more?
+    {% for title, url in links %}{{ title }}: {{ url }}{{ '' if loop.last else ' · ' }}{% endfor %}</p>
+  <p class="small">{{ disclaimer }}</p>
+</div>
+<script>
+  const rec = {{ rec|tojson }};
+  new Chart(document.getElementById('pie'), {
+    type: 'doughnut',
+    data: { labels: rec.allocations.map(a => a.asset),
+            datasets: [{ data: rec.allocations.map(a => a.percent),
+                         backgroundColor: ['#0e7442', '#2563eb', '#f59e0b', '#64748b', '#9333ea', '#dc2626'] }] },
+    options: { animation: false, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+  });
+</script>
+</body>
+</html>

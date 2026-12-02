@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}My clients · GROWFY{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom: 1rem;">
+  <div>
+    <h1>My clients</h1>
+    <p class="sub" style="margin: 0;">{{ clients|length }} client{{ '' if clients|length == 1 else 's' }}</p>
+  </div>
+  <a class="icon-btn add spacer" href="{{ url_for('new_client') }}" title="Add a client" aria-label="Add a client">+</a>
+</div>
+<div class="card table-wrap">
+  <table>
+    <tr><th></th><th>Client</th><th>Bank</th><th class="num">Age</th><th>Risk</th><th>Goal</th><th class="num">To invest</th><th></th></tr>
+    {% for c in clients %}
+    <tr>
+      <td><a class="avatar" href="{{ url_for('profile', cid=c.id) }}" style="text-decoration:none;">{{ c.name.split()|map('first')|join }}</a></td>
+      <td><a href="{{ url_for('profile', cid=c.id) }}"><strong>{{ c.name }}</strong></a></td>
+      <td>{{ c.bank }}</td>
+      <td class="num">{{ c.age }}</td>
+      <td>{{ c.risk }}</td>
+      <td>{{ c.goal }}</td>
+      <td class="num">{{ c.amount|money }}</td>
+      <td class="num">
+        <form method="post" action="{{ url_for('delete_client', cid=c.id) }}"
+              onsubmit="return confirm('Remove {{ c.name }} and all their records?');">
+          <button class="icon-btn remove" type="submit" title="Remove client" aria-label="Remove {{ c.name }}">−</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="small">No clients yet. Use + to add one.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

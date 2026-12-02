@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}New client · GROWFY{% endblock %}
+{% block content %}
+<a href="{{ url_for('clients') }}">← My clients</a>
+<h1 style="margin-top: .8rem;">New client</h1>
+<p class="sub">The client will be assigned to you.</p>
+<form method="post" class="card">
+  {% include "_client_fields.html" %}
+  <button class="btn" type="submit" style="margin-top: 1rem;">Create client</button>
+</form>
+{% endblock %}

@@ -1,0 +1,17 @@
+<div class="grid">
+  <div><label>Name</label><input name="name" value="{{ c.name }}" required></div>
+  <div><label>Bank</label><input name="bank" value="{{ c.bank }}" required></div>
+  <div><label>Age</label><input name="age" type="number" value="{{ c.age }}" required></div>
+  <div><label>Investment horizon (years)</label><input name="horizon" type="number" value="{{ c.horizon }}" required></div>
+  <div><label>Tax band</label>
+    <select name="tax_band">{% for t in tax_bands %}<option {% if t == c.tax_band %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+  <div><label>Liquidity needs</label>
+    <select name="liquidity">{% for l in levels %}<option {% if l == c.liquidity %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div><label>Risk tolerance</label>
+    <select name="risk">{% for l in levels %}<option {% if l == c.risk %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div><label>Amount to invest (£)</label><input name="amount" type="number" step="any" value="{{ c.amount }}"></div>
+  <div class="full"><label>Primary goal</label><input name="goal" value="{{ c.goal }}" placeholder="e.g. retirement, house deposit"></div>
+  <div class="full"><label>Exclusions</label><input name="exclusions" value="{{ c.exclusions }}" placeholder="e.g. no tobacco, no gold"></div>
+  <div class="full"><label>Manager comments</label>
+    <textarea name="comments" rows="2" placeholder="Factors that have come up along the way">{{ c.comments }}</textarea></div>
+</div>
